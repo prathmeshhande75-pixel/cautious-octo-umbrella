@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>For Prachi ❤️</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap');
+
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;min-height:100%;background:#070207;color:#fff;overflow-x:hidden}
+body{font-family:'Manrope',sans-serif}
+button{font:inherit}
+
+#cinema{
+  position:fixed;inset:0;z-index:20;background:#050105;
+  display:flex;align-items:center;justify-content:center;
+  transition:opacity 1.3s ease,visibility 1.3s;
+}
+#cinema.hide{opacity:0;visibility:hidden;pointer-events:none}
+.cinema-content{text-align:center;padding:25px}
+.mini{font-size:11px;letter-spacing:5px;text-transform:uppercase;color:#bd8999;opacity:.9}
+.cinema-title{
+  margin:22px 0 34px;font-family:'Cormorant Garamond',serif;
+  font-size:clamp(45px,12vw,86px);font-weight:500;
+  line-height:.9;color:#f9dce4;
+}
+.cinema-line{width:55px;height:1px;background:#9c5269;margin:auto}
+#count{font-size:18px;color:#d8a9b7;margin-top:25px;min-height:25px}
+
+#start{
+  margin-top:34px;border:1px solid rgba(255,190,207,.45);
+  background:rgba(255,255,255,.025);color:#f9dce4;
+  padding:14px 27px;border-radius:100px;letter-spacing:2px;
+  font-size:12px;text-transform:uppercase;cursor:pointer;
+  transition:.3s;
+}
+#start:hover{background:rgba(255,90,130,.12);transform:translateY(-2px)}
+
+.scene{
+  min-height:100vh;position:relative;display:flex;align-items:center;justify-content:center;
+  padding:50px 18px;
+  background:
+    radial-gradient(circle at 50% 30%,rgba(161,35,75,.19),transparent 34%),
+    radial-gradient(circle at 15% 85%,rgba(92,18,51,.14),transparent 30%),
+    linear-gradient(145deg,#080308,#190712 55%,#060106);
+}
+.grain{position:fixed;inset:0;z-index:9;pointer-events:none;opacity:.045;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+}
+.vignette{position:fixed;inset:0;z-index:8;pointer-events:none;box-shadow:inset 0 0 150px 45px #000}
+
+.card{
+  width:min(850px,94vw);position:relative;text-align:center;
+  padding:55px 24px 65px;border:1px solid rgba(255,192,209,.17);
+  background:linear-gradient(145deg,rgba(45,9,23,.78),rgba(13,3,9,.86));
+  box-shadow:0 35px 100px rgba(0,0,0,.7);
+  border-radius:4px;
+}
+.card:before,.card:after{content:"";position:absolute;width:45px;height:45px;border-color:#b66b7e}
+.card:before{top:13px;left:13px;border-top:1px solid;border-left:1px solid}
+.card:after{right:13px;bottom:13px;border-right:1px solid;border-bottom:1px solid}
+
+.eyebrow{font-size:10px;letter-spacing:5px;text-transform:uppercase;color:#b98494}
+.heart{font-size:42px;margin:18px 0 8px;animation:pulse 1.8s infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+
+.bday{
+ font-family:'Cormorant Garamond',serif;font-weight:600;
+ font-size:clamp(52px,12vw,100px);line-height:.85;
+ margin:0;background:linear-gradient(120deg,#fff5f7,#f49ab0,#fff0f4);
+ -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.name{font-family:'Cormorant Garamond',serif;font-size:clamp(50px,12vw,92px);color:#eab4c2;margin-top:6px}
+.rule{width:75px;height:1px;background:#a04e68;margin:24px auto}
+.introline{font-family:'Cormorant Garamond',serif;font-size:22px;color:#dcb4bf;font-style:italic}
+
+.letter{
+ margin:34px auto 0;max-width:690px;text-align:left;
+ padding:30px 25px;border-top:1px solid rgba(255,190,205,.18);
+ border-bottom:1px solid rgba(255,190,205,.18);
+ font-family:'Cormorant Garamond',serif;font-size:clamp(19px,4.4vw,24px);
+ line-height:1.65;color:#f7e5e9;
+}
+.stanza{margin-bottom:23px}
+.stanza:last-child{margin-bottom:0}
+.fade-line{opacity:0;transform:translateY(10px);transition:opacity .8s ease,transform .8s ease}
+.fade-line.show{opacity:1;transform:none}
+.closing{text-align:center;margin-top:28px;color:#e89bad;font-size:18px;font-family:'Cormorant Garamond',serif;font-style:italic}
+
+.final{
+ margin-top:36px;padding-top:27px;border-top:1px solid rgba(255,190,205,.12);
+}
+.final .big{font-family:'Cormorant Garamond',serif;font-size:35px;color:#ffe1e7}
+.final .small{font-size:11px;letter-spacing:3px;color:#a97887;margin-top:8px}
+
+.particle{position:fixed;top:-30px;z-index:7;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translate3d(var(--drift),110vh,0) rotate(500deg);opacity:0}}
+
+#musicNote{
+ position:fixed;right:15px;bottom:15px;z-index:30;
+ width:38px;height:38px;border-radius:50%;
+ border:1px solid rgba(255,200,215,.3);background:rgba(30,5,16,.75);
+ color:#e8b3c1;display:none;font-size:16px;
+}
+@media(max-width:500px){
+ .card{padding:48px 19px 55px}
+ .letter{padding:25px 13px;font-size:20px}
+}
+</style>
+</head>
+<body>
+<div class="grain"></div><div class="vignette"></div>
+
+<div id="cinema">
+  <div class="cinema-content">
+    <div class="mini">A little film made for you</div>
+    <div class="cinema-title">For the girl<br>who makes me smile.</div>
+    <div class="cinema-line"></div>
+    <div id="count">Tonight, this is only for you.</div>
+    <button id="start">Begin the surprise</button>
+  </div>
+</div>
+
+<main class="scene">
+ <article class="card">
+   <div class="eyebrow">A letter from my heart</div>
+   <div class="heart">♡</div>
+   <h1 class="bday">Happy Birthday</h1>
+   <div class="name">Prachi</div>
+   <div class="rule"></div>
+   <div class="introline">आजचा दिवस... फक्त तुझ्यासाठी. ❤️</div>
+
+   <div class="letter" id="letter">
+    <div class="stanza">
+      <div class="fade-line">आजचा दिवस,</div>
+      <div class="fade-line">दिवस तुझा, आनंद माझा असेन</div>
+      <div class="fade-line">प्रश्न तुझे आणि उत्तर माझे असेन</div>
+      <div class="fade-line">हे पत्र तुझ्या हातात,</div>
+      <div class="fade-line">पण मी तिथे नसेन...</div>
+    </div>
+
+    <div class="stanza">
+      <div class="fade-line">मी तिथे नसेन प्रिये,</div>
+      <div class="fade-line">पण माझे पत्र योग्य हातात असेन.</div>
+      <div class="fade-line">हे तुला मिळणे गरजेचे होते कारण,</div>
+      <div class="fade-line">काय माहीत उद्या मी ह्या जगात नसेन...</div>
+    </div>
+
+    <div class="stanza">
+      <div class="fade-line">तुझा मी नाही म्हणजे ह्या जगात मी नसेन,</div>
+      <div class="fade-line">जगात नसलो तरी तुझ्या जवळ नक्की असेन.</div>
+      <div class="fade-line">काय माहीत, उद्या माझे प्रेम असेन,</div>
+      <div class="fade-line">माझ्या आठवणी असतील, पण प्रेम करणारा मी नसेन...</div>
+    </div>
+
+    <div class="stanza">
+      <div class="fade-line">प्रेम करणारा मी नसेन,</div>
+      <div class="fade-line">पण तरी प्रेम केलेला मी नक्कीच असेन.</div>
+      <div class="fade-line">आजचा दिवस तुझा आवडता नसला तरी,</div>
+      <div class="fade-line">माझ्या कायम लक्षात असेन...</div>
+    </div>
+
+    <div class="stanza">
+      <div class="fade-line">बे रंग मी, ते रंग तुझे असेन,</div>
+      <div class="fade-line">जरी आज पाहील नाही, पण स्वप्नात तू दिसेन.</div>
+      <div class="fade-line">हो, लांब आहे मी तुझ्यापासून ह्या क्षणी,</div>
+      <div class="fade-line">पण माझ्या जवळ तुझ्या आठवणींशिवाय कोणी नसेन...</div>
+    </div>
+
+    <div class="stanza">
+      <div class="fade-line">हा दिवस, हा दिवस तुझा नाही,</div>
+      <div class="fade-line">पण माझा नक्कीच असेन...</div>
+    </div>
+
+    <div class="closing fade-line">तुला वाढदिवसाच्या खूप खूप शुभेच्छा, प्रिये. ❤️</div>
+   </div>
+
+   <div class="final">
+     <div class="big">Forever, a little piece of my heart. ❤️</div>
+     <div class="small">HAPPY BIRTHDAY, PRACHI</div>
+   </div>
+ </article>
+</main>
+
+<script>
+const start=document.getElementById('start');
+const cinema=document.getElementById('cinema');
+const lines=[...document.querySelectorAll('.fade-line')];
+
+start.addEventListener('click',()=>{
+  start.disabled=true;
+  start.style.opacity='.35';
+  let n=3;
+  document.getElementById('count').textContent=n;
+  const timer=setInterval(()=>{
+    n--;
+    if(n>0) document.getElementById('count').textContent=n;
+    else{
+      clearInterval(timer);
+      document.getElementById('count').textContent='For you, Prachi. ❤️';
+      setTimeout(()=>{
+        cinema.classList.add('hide');
+        reveal();
+        petals();
+      },850);
+    }
+  },650);
+});
+
+function reveal(){
+  lines.forEach((line,i)=>{
+    setTimeout(()=>line.classList.add('show'),700+i*115);
+  });
+}
+
+function petals(){
+ const s=['✦','♡','✧','·','🌸'];
+ for(let i=0;i<65;i++){
+  const p=document.createElement('div');
+  p.className='particle';
+  p.textContent=s[Math.floor(Math.random()*s.length)];
+  p.style.left=Math.random()*100+'vw';
+  p.style.fontSize=(10+Math.random()*18)+'px';
+  p.style.animationDuration=(5+Math.random()*6)+'s';
+  p.style.animationDelay=(Math.random()*2)+'s';
+  p.style.setProperty('--drift',(Math.random()*180-90)+'px');
+  p.style.opacity=.25+Math.random()*.7;
+  document.body.appendChild(p);
+  setTimeout(()=>p.remove(),13000);
+ }
+}
+</script>
+</body>
+</html>
