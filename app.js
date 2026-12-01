@@ -316,6 +316,192 @@ function handleFxCmd(raw) {
     });
   return true;
 }
+// 5B. VOICE MUSIC PLAYER WITH MULTI-MATCH DISAMBIGUATION
+var aud = new Audio(), playlist = [], curSongIdx = -1, lastMatches = [], pendingChoices = [];
+aud.onended = function () { if (playlist.length) playTrack((curSongIdx + 1) % playlist.length, false); };
+
+function cleanSongName(name) {
+  return name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+}
+
+function renderPlayerBar() {
+  var dr = $("drawer");
+  if (!playlist.length && !pendingChoices.length) return;
+  dr.hidden = false;
+  if (pendingChoices.length) {
+    dr.innerHTML = '<div style="color:#38bdf8;font-weight:700">🎵 MULTIPLE MATCHES — SAY NUMBER OR TAP:</div>' +
+      pendingChoices.map(function (idx, n) {
+        return '<div class="note-item" style="cursor:pointer" onclick="playTrack(' + idx + ',true)"><span>' + (n + 1) + '. ' + playlist[idx].title + '</span><span>▶</span></div>';
+      }).join("");
+    return;
+  }
+  var t = playlist[curSongIdx];
+  if (!t) return;
+  dr.innerHTML = '<div class="top-flex"><span style="color:#38bdf8;font-weight:700">🎵 ' + (aud.paused ? "PAUSED" : "PLAYING") + ': ' + t.title + '</span>' +
+    '<div class="dl-row" style="margin:0"><button class="mini-x" onclick="playTrack(' + ((curSongIdx - 1 + playlist.length) % playlist.length) + ',true)">⏮</button>' +
+    '<button class="mini-x" onclick="toggleAud()">' + (aud.paused ? "▶" : "⏸") + '</button>' +
+    '<button class="mini-x" onclick="playTrack(' + ((curSongIdx + 1) % playlist.length) + ',true)">⏭</button></div></div>';
+}
+
+function toggleAud() {
+  if (!playlist.length) return;
+  if (aud.paused) aud.play(); else aud.pause();
+  renderPlayerBar();
+}
+
+function playTrack(idx, announce) {
+  if (!playlist[idx]) return;
+  pendingChoices = [];
+  curSongIdx = idx;
+  aud.src = playlist[idx].url;
+  aud.play().catch(function () {});
+  renderPlayerBar();
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: playlist[idx].title, artist: "J.A.R.V.I.S. Audio" });
+    navigator.mediaSession.setActionHandler("play", function () { aud.play(); renderPlayerBar(); });
+    navigator.mediaSession.setActionHandler("pause", function () { aud.pause(); renderPlayerBar(); });
+    navigator.mediaSession.setActionHandler("nexttrack", function () { playTrack((curSongIdx + 1) % playlist.length, false); });
+    navigator.mediaSession.setActionHandler("previoustrack", function () { playTrack((curSongIdx - 1 + playlist.length) % playlist.length, false); });
+  }
+  if (announce) {
+    var r = "Playing " + playlist[idx].title + ", sir.";
+    addLog("JARVIS", r); speak(r);
+  }
+}
+
+$("songIn").onchange = function (e) {
+  var files = Array.from(e.target.files || []);
+  if (!files.length) return;
+  playlist.forEach(function (x) { URL.revokeObjectURL(x.url); });
+  playlist = files.map(function (f) { return { title: cleanSongName(f.name), raw: f.name.toLowerCase(), url: URL.createObjectURL(f) }; });
+  curSongIdx = 0; pendingChoices = []; lastMatches = [];
+  renderPlayerBar();
+  var r = playlist.length + " songs loaded into memory, sir. Say 'play' or name any track.";
+  addLog("JARVIS", r); speak(r);
+};
+
+function handleMusicCmd(raw) {
+  var low = raw.toLowerCase().trim();
+
+  // 1. Handle numbered choice when multiple songs matched ("1", "play 2", "number 2")
+  if (pendingChoices.length) {
+    var num = low.match(/^(?:play\s+|number\s+|option\s+)?([1-9])$/);
+    if (num && pendingChoices[+num[1] - 1] !== undefined) {
+      playTrack(pendingChoices[+num[1] - 1], true);
+      return true;
+    }
+  }
+
+    // 2. Playback controls (Pause, Resume, Next, Prev, Wrong Song, Volume)
+  if (/^(pause|stop)(\s+(the\s+)?(song|music|track|audio|video|stream|it))?$/i.test(low)) {
+    if ($("ytFrame")) {
+      $("ytFrame").contentWindow.postMessage('{"event":"command","func":"pauseVideo","args":""}', "*");
+      addLog("JARVIS", "Stream paused, sir."); speak("Stream paused, sir."); return true;
+    }
+    if (!playlist.length) return false;
+    aud.pause(); renderPlayerBar();
+    addLog("JARVIS", "Music paused, sir."); speak("Music paused, sir."); return true;
+  }
+  if (/^(resume|continue|unpause)(\s+(the\s+)?(song|music|track|audio|video|stream|it))?$/i.test(low)) {
+    if ($("ytFrame")) {
+      $("ytFrame").contentWindow.postMessage('{"event":"command","func":"playVideo","args":""}', "*");
+      addLog("JARVIS", "Resuming stream, sir."); speak("Resuming stream, sir."); return true;
+    }
+    if (!playlist.length) return false;
+    aud.play(); renderPlayerBar();
+    addLog("JARVIS", "Resuming playback, sir."); speak("Resuming playback, sir."); return true;
+  }
+  if (/(next song|next track|skip song|change song|change the song)/i.test(low)) {
+    if (!playlist.length) return false;
+    playTrack((curSongIdx + 1) % playlist.length, true); return true;
+  }
+  if (/(previous song|prev song|previous track|last song)/i.test(low)) {
+    if (!playlist.length) return false;
+    playTrack((curSongIdx - 1 + playlist.length) % playlist.length, true); return true;
+  }
+  if (/(wrong song|other one|different version|not this one|next match)/i.test(low) && lastMatches.length > 1) {
+    var nextM = lastMatches[(lastMatches.indexOf(curSongIdx) + 1) % lastMatches.length];
+    playTrack(nextM, true); return true;
+  }
+  if (/(volume up|louder|increase volume)/i.test(low)) {
+    aud.volume = Math.min(1, +(aud.volume + 0.25).toFixed(2));
+    addLog("JARVIS", "Volume at " + Math.round(aud.volume * 100) + "%, sir."); return true;
+  }
+  if (/(volume down|quieter|lower volume|decrease volume)/i.test(low)) {
+    aud.volume = Math.max(0.1, +(aud.volume - 0.25).toFixed(2));
+    addLog("JARVIS", "Volume at " + Math.round(aud.volume * 100) + "%, sir."); return true;
+  }
+
+    // 3. Play local song OR fallback to online stream / YouTube search
+  if (!/^play\b/i.test(low)) return false;
+  var query = low.replace(/^play\s+(the\s+)?(song\s+|track\s+|music\s+)?/i, "").trim();
+
+  // Built-in free online streams when no local files are loaded
+  var ONLINE_STREAMS = [
+    { title: "Online Lofi Beats Radio", url: "https://streams.ilovemusic.de/iloveradio17.mp3" },
+    { title: "Online Chillhop Stream", url: "https://streams.ilovemusic.de/iloveradio2.mp3" }
+  ];
+
+  if (!playlist.length && (!query || /^(songs|music|radio|lofi|chill|anything|something)$/i.test(query))) {
+    playlist = ONLINE_STREAMS.map(function (s) { return { title: s.title, raw: s.title.toLowerCase(), url: s.url }; });
+    playTrack(0, true);
+    return true;
+  }
+
+  var words = query.split(/\s+/).filter(function (w) { return w !== "by" && w !== "version"; });
+  var matches = [];
+  playlist.forEach(function (t, i) {
+    if (words.every(function (w) { return t.raw.indexOf(w) > -1; })) matches.push(i);
+  });
+
+  if (matches.length === 1) {
+    playTrack(matches[0], true);
+    return true;
+  }
+  if (matches.length > 1) {
+    lastMatches = matches;
+    pendingChoices = matches.slice(0, 5);
+    renderPlayerBar();
+    var listTxt = pendingChoices.map(function (idx, n) { return (n + 1) + ", " + playlist[idx].title; }).join(". ");
+    var ask = "I found " + matches.length + " matching tracks, sir: " + listTxt + ". Which number shall I play?";
+    addLog("JARVIS", ask); speak(ask);
+    return true;
+  }
+      // If song isn't on your phone, resolve a real YouTube video ID via Worker and play in HUD
+  var dr = $("drawer");
+  dr.hidden = false;
+  dr.innerHTML = '<div style="color:#38bdf8;font-weight:700">🔎 SEARCHING STREAM: ' + query.toUpperCase() + '...</div>';
+    // If song isn't on your phone, resolve a real YouTube video ID quickly and play in HUD
+  var dr = $("drawer");
+  dr.hidden = false;
+  dr.innerHTML = '<div style="color:#38bdf8;font-weight:700">🔎 LOADING STREAM: ' + query.toUpperCase() + '...</div>';
+  var ctrl = new AbortController();
+  var timer = setTimeout(function () { ctrl.abort(); }, 5000);
+
+  fetch(API_URL, {
+    method: "POST",
+    signal: ctrl.signal,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: "ytsearch", prompt: query })
+  }).then(function (r) { return r.json(); }).then(function (d) {
+    clearTimeout(timer);
+    if (!d.videoId) throw new Error("No videoId");
+    dr.innerHTML =
+      '<div class="top-flex" style="margin-bottom:6px"><span style="color:#38bdf8;font-weight:700">▶️ ONLINE STREAM: ' + query.toUpperCase() + '</span>' +
+      '<button class="mini-x" onclick="$(\'drawer\').hidden=true;$(\'drawer\').innerHTML=\'\'">✕</button></div>' +
+      '<iframe id="ytFrame" width="100%" height="180" style="border:0;border-radius:10px" allow="autoplay; encrypted-media" ' +
+      'src="https://www.youtube.com/embed/' + d.videoId + '?autoplay=1&enablejsapi=1"></iframe>';
+  }).catch(function () {
+    clearTimeout(timer);
+    dr.innerHTML = '<div class="top-flex"><span style="color:#f87171">Stream blocked or timed out.</span>' +
+      '<a class="mini-x" style="text-decoration:none" target="_blank" href="https://music.youtube.com/search?q=' + encodeURIComponent(query) + '">Open YT Music ↗</a></div>';
+  });
+  var msg = "Loading " + query + ", sir.";
+  addLog("JARVIS", msg); speak(msg);
+  return true;
+}
+
+
 
 // 6. INTENT DETECTION & COMMAND ROUTER
 function detectIntent(raw) {
@@ -351,6 +537,8 @@ async function runCmd(text) {
 
   if (!att && handleStopwatchCmd(low)) return;
   if (!att && handleFxCmd(q)) return;
+    if (!att && handleMusicCmd(q)) return;
+
 
   setState("THINKING");
   var payload = { message: q, lang: lang, memory: notes };
@@ -414,6 +602,8 @@ document.querySelectorAll("[data-tool]").forEach(function (b) {
 
 function startRec() {
   stopSpeech();
+  if (!aud.paused) { aud.pause(); renderPlayerBar(); }
+  if ($("ytFrame")) $("ytFrame").contentWindow.postMessage('{"event":"command","func":"pauseVideo","args":""}', "*");
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR || listening) return;
   rec = new SR(); rec.lang = lang; rec.interimResults = false;
