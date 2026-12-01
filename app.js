@@ -13,18 +13,24 @@ var $ = function (id) { return document.getElementById(id); };
   } else if ($("power")) $("power").textContent = "100%";
 })();
 
-var lang = "en-IN", hf = false, wakeMode = false, sfxOn = true, listening = false, busy = false, rec = null;
+var lang = "en-IN", hf = false, wakeMode = false, sfxOn = true, listening = false, manualInterrupt = false, rec = null;
 var notes = JSON.parse(localStorage.getItem("jarvis_notes") || "[]");
 var memory = JSON.parse(localStorage.getItem("jarvis_mem") || "[]");
-var att = null, swInt = null, swSec = 0, defPrompt = null;
+var att = null, swInt = null, swSec = 0, swLaps = [], defPrompt = null, cachedVoices = [];
 var VOX = [
-  { t: "UK", l: ["en-GB", "en-AU", "en-IN"], p: 0.95, r: 1.0 },
-  { t: "V5", l: ["en-GB", "en-US"], p: 0.85, r: 0.96 },
-  { t: "TAC", l: ["en-US", "en-GB"], p: 1.0, r: 1.06 },
-  { t: "ADV", l: ["en-IN", "en-GB"], p: 0.98, r: 0.98 },
-  { t: "HST", l: ["en-US", "en-IN"], p: 1.05, r: 1.02 }
+  { t: "UK", n: "British Jarvis", l: ["en-GB", "en-AU"], p: 0.94, r: 1.0, idx: 0 },
+  { t: "V5", n: "Deep Mark V", l: ["en-GB", "en-US"], p: 0.78, r: 0.93, idx: 1 },
+  { t: "TAC", n: "Crisp Tactical", l: ["en-US", "en-CA"], p: 1.02, r: 1.08, idx: 0 },
+  { t: "ADV", n: "Calm Indian", l: ["en-IN", "en-GB"], p: 0.96, r: 0.96, idx: 0 },
+  { t: "HST", n: "Dynamic Host", l: ["en-AU", "en-US"], p: 1.12, r: 1.05, idx: 1 }
 ];
 var voxIdx = +localStorage.getItem("jv_vox") || 0;
+
+function loadVoices() {
+  if ("speechSynthesis" in window) cachedVoices = speechSynthesis.getVoices() || [];
+}
+loadVoices();
+if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = loadVoices;
 
 function beep(f, d) {
   if (!sfxOn) return;
@@ -41,17 +47,46 @@ function setState(st) {
   $("orbSub").textContent = st === "LISTENING" ? "LISTENING..." : st === "THINKING" ? "PROCESSING..." : "TAP OR SAY JARVIS";
 }
 
+function stopSpeech() {
+  if ("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) {
+    manualInterrupt = true;
+    speechSynthesis.cancel();
+  }
+}
+
 function speak(txt) {
   $("banner").textContent = txt;
   if (!("speechSynthesis" in window)) return;
+  manualInterrupt = false;
   speechSynthesis.cancel();
   var u = new SpeechSynthesisUtterance(txt.replace(/[*#_`]/g, ""));
-  var v = VOX[voxIdx % VOX.length], voices = speechSynthesis.getVoices();
-  u.lang = lang; u.pitch = v.p; u.rate = v.r;
-  var match = voices.find(function (x) { return x.lang.indexOf(lang.slice(0, 2)) === 0; }) || voices.find(function (x) { return v.l.indexOf(x.lang) > -1; });
+  var v = VOX[voxIdx % VOX.length];
+  var voices = cachedVoices.length ? cachedVoices : speechSynthesis.getVoices();
+  var norm = function (s) { return (s || "").replace("_", "-").toLowerCase(); };
+  var match = null;
+
+  if (lang !== "en-IN") {
+    match = voices.find(function (x) { return norm(x.lang).indexOf(norm(lang).slice(0, 2)) === 0; });
+    u.lang = lang;
+  } else {
+    var pool = [];
+    v.l.forEach(function (loc) {
+      voices.forEach(function (x) { if (norm(x.lang).indexOf(norm(loc)) === 0 && pool.indexOf(x) === -1) pool.push(x); });
+    });
+    if (!pool.length) pool = voices.filter(function (x) { return norm(x.lang).indexOf("en") === 0; });
+    if (pool.length) match = pool[v.idx % pool.length];
+    u.lang = match ? match.lang : v.l[0];
+  }
+
   if (match) u.voice = match;
+  u.pitch = v.p;
+  u.rate = v.r;
   u.onstart = function () { setState("SPEAKING"); };
-  u.onend = function () { setState("STANDBY"); if (hf || wakeMode) startRec(); };
+  u.onend = function () {
+    if (manualInterrupt) { manualInterrupt = false; return; }
+    setState("STANDBY");
+    if (hf || wakeMode) startRec();
+  };
   speechSynthesis.speak(u);
 }
 
@@ -186,8 +221,103 @@ $("docIn").onchange = function (e) {
   r.onload = function () { att = { fileData: r.result, fileName: f.name, fileType: f.type }; $("attName").textContent = "📎 " + f.name; $("attBar").hidden = false; };
   r.readAsDataURL(f);
 };
+// 5. COMMAND-BASED STOPWATCH & FX CURRENCY ENGINE
+function fmtSw(s) {
+  var m = Math.floor(s / 60), sec = s % 60;
+  return String(m).padStart(2, "0") + ":" + String(sec).padStart(2, "0");
+}
+function spokenSw(s) {
+  var m = Math.floor(s / 60), sec = s % 60;
+  return (m ? m + (m === 1 ? " minute " : " minutes ") : "") + sec + (sec === 1 ? " second" : " seconds");
+}
+function renderSwLive() {
+  var dr = $("drawer");
+  if (!swInt && swSec === 0) { dr.hidden = true; dr.innerHTML = ""; return; }
+  dr.hidden = false;
+  var lapTxt = swLaps.length ? " · Lap " + swLaps.length + ": " + fmtSw(swLaps[swLaps.length - 1]) : "";
+  dr.innerHTML = '<div style="color:#38bdf8;font-weight:700">⏱️ STOPWATCH ' + (swInt ? "(RUNNING)" : "(PAUSED)") + ': ' + fmtSw(swSec) + lapTxt + '</div>';
+}
+function handleStopwatchCmd(low) {
+  if (!/(stopwatch|\blap\b|elapsed time)/i.test(low)) return false;
+  var reply = "";
+  if (/(\breset\b|\bclear\b|\brestart\b)/i.test(low)) {
+    clearInterval(swInt); swInt = null; swSec = 0; swLaps = [];
+    renderSwLive();
+    reply = "Stopwatch reset to zero, sir.";
+  } else if (/(\bstop\b|\bpause\b|\bhalt\b|\bend\b)/i.test(low)) {
+    if (swInt) { clearInterval(swInt); swInt = null; }
+    renderSwLive();
+    reply = "Stopwatch stopped at " + spokenSw(swSec) + ", sir.";
+  } else if (/(\blap\b)/i.test(low)) {
+    swLaps.push(swSec);
+    renderSwLive();
+    reply = "Lap " + swLaps.length + " recorded at " + spokenSw(swSec) + ", sir.";
+  } else if (/(check|status|time|how much|what is)/i.test(low) && !/(\bstart\b|\bresume\b|\bbegin\b|\bgo\b)/i.test(low) && (swInt || swSec > 0)) {
+    reply = "Stopwatch is " + (swInt ? "running" : "paused") + " at " + spokenSw(swSec) + ", sir.";
+  } else {
+    if (swInt) {
+      reply = "Stopwatch is already running at " + spokenSw(swSec) + ", sir.";
+    } else {
+      var resumed = swSec > 0;
+      swInt = setInterval(function () { swSec++; renderSwLive(); }, 1000);
+      renderSwLive();
+      reply = resumed ? "Stopwatch resumed at " + spokenSw(swSec) + ", sir." : "Stopwatch started, sir.";
+    }
+  }
+  addLog("JARVIS", reply);
+  speak(reply);
+  return true;
+}
 
-// 5. INTENT DETECTION & COMMAND ROUTER
+
+var CUR_MAP = {
+  usd: "USD", dollar: "USD", dollars: "USD",
+  inr: "INR", rupee: "INR", rupees: "INR", rs: "INR",
+  eur: "EUR", euro: "EUR", euros: "EUR",
+  gbp: "GBP", pound: "GBP", pounds: "GBP",
+  aed: "AED", dirham: "AED", dirhams: "AED",
+  sar: "SAR", riyal: "SAR", riyals: "SAR",
+  jpy: "JPY", yen: "JPY",
+  cad: "CAD", aud: "AUD", sgd: "SGD", cny: "CNY", yuan: "CNY",
+  chf: "CHF", kwd: "KWD", dinar: "KWD", qar: "QAR", rub: "RUB"
+};
+
+function handleFxCmd(raw) {
+  var low = raw.toLowerCase();
+  var tokens = low.replace(/[^a-z0-9. ]/g, " ").split(/\s+/);
+  var found = [];
+  tokens.forEach(function (t) {
+    if (CUR_MAP[t] && found.indexOf(CUR_MAP[t]) === -1) found.push(CUR_MAP[t]);
+  });
+  var explicitFx = /^(\/fx|fx\b|convert\b|exchange rate\b)/i.test(low);
+  if (found.length < 2 && !(explicitFx && found.length === 1)) return false;
+
+  var fromCur = found[0];
+  var toCur = found[1] || (fromCur === "INR" ? "USD" : "INR");
+  var numMatch = raw.replace(/,/g, "").match(/(\d+(\.\d+)?)/);
+  var amt = numMatch ? parseFloat(numMatch[1]) : 1;
+
+  setState("THINKING");
+  fetch("https://open.er-api.com/v6/latest/" + fromCur)
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var rate = d && d.rates && d.rates[toCur];
+      if (!rate) throw new Error("Rate unavailable");
+      var total = (amt * rate).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+      var reply = amt + " " + fromCur + " equals " + total + " " + toCur + " (1 " + fromCur + " = " + rate.toFixed(2) + " " + toCur + "), sir.";
+      addLog("JARVIS", reply);
+      speak(reply);
+    })
+    .catch(function () {
+      setState("STANDBY");
+      var err = "Live exchange rate for " + fromCur + " to " + toCur + " is unavailable right now, sir.";
+      addLog("JARVIS", err);
+      speak(err);
+    });
+  return true;
+}
+
+// 6. INTENT DETECTION & COMMAND ROUTER
 function detectIntent(raw) {
   var low = raw.toLowerCase().trim();
   if (/^(\/img|img:|generate (an? )?(image|photo|poster|logo|wallpaper)|create (an? )?(image|photo|poster|logo|wallpaper)|draw |make (an? )?(image|photo|poster)|imagine )/i.test(low)) {
@@ -212,13 +342,15 @@ async function runCmd(text) {
   if (!q && att) q = "Analyze this attachment in detail.";
   $("cmd").value = ""; addLog("YOU", q); beep(660, 70);
 
-  // Local instant commands (Notes)
   var low = q.toLowerCase();
   if (low.indexOf("add a note") === 0 || low.indexOf("add note") === 0 || low.indexOf("note:") === 0) {
     var item = q.replace(/^(add a note|add note|note:)\s*/i, "").trim();
     if (item) { notes.push(item); renderNotes(); syncKV(true); var r1 = "Note saved, sir: " + item; addLog("JARVIS", r1); speak(r1); return; }
   }
   if (low === "clear notes") { notes = []; renderNotes(); syncKV(true); addLog("JARVIS", "All notes cleared, sir."); speak("All notes cleared, sir."); return; }
+
+  if (!att && handleStopwatchCmd(low)) return;
+  if (!att && handleFxCmd(q)) return;
 
   setState("THINKING");
   var payload = { message: q, lang: lang, memory: notes };
@@ -239,10 +371,10 @@ async function runCmd(text) {
   }
 }
 
-// 6. UI CONTROLS, VOICE RECOGNITION & UTILITIES
+// 7. UI CONTROLS, VOICE RECOGNITION & QR UTILITY
 $("sendBtn").onclick = function () { runCmd(); };
 $("cmd").onkeydown = function (e) { if (e.key === "Enter") runCmd(); };
-$("stopBtn").onclick = function () { if ("speechSynthesis" in window) speechSynthesis.cancel(); setState("STANDBY"); };
+$("stopBtn").onclick = function () { stopSpeech(); setState("STANDBY"); };
 $("clearLog").onclick = function () { $("log").innerHTML = ""; };
 
 function setLang(l, btnId) {
@@ -255,29 +387,22 @@ $("langMR").onclick = function () { setLang("mr-IN", "langMR"); };
 $("sfxBtn").onclick = function () { sfxOn = !sfxOn; $("sfxBtn").classList.toggle("active", sfxOn); };
 $("hfBtn").onclick = function () { hf = !hf; $("hfBtn").classList.toggle("active", hf); };
 $("wakeBtn").onclick = function () { wakeMode = !wakeMode; $("wakeBtn").classList.toggle("active", wakeMode); if (wakeMode) startRec(); };
-$("voxBtn").onclick = function () { voxIdx = (voxIdx + 1) % VOX.length; localStorage.setItem("jv_vox", voxIdx); $("voxBtn").textContent = VOX[voxIdx].t; beep(740, 70); };
-$("voxBtn").textContent = VOX[voxIdx].t;
+$("voxBtn").onclick = function () {
+  voxIdx = (voxIdx + 1) % VOX.length;
+  localStorage.setItem("jv_vox", voxIdx);
+  $("voxBtn").textContent = VOX[voxIdx].t;
+  beep(740, 70);
+  speak(VOX[voxIdx].n + " voice active, sir.");
+};
+$("voxBtn").textContent = VOX[voxIdx % VOX.length].t;
 
 document.querySelectorAll("[data-q]").forEach(function (b) { b.onclick = function () { runCmd(b.getAttribute("data-q")); }; });
 document.querySelectorAll("[data-pre]").forEach(function (b) { b.onclick = function () { $("cmd").value = b.getAttribute("data-pre"); $("cmd").focus(); }; });
 document.querySelectorAll("[data-tool]").forEach(function (b) {
   b.onclick = function () {
-    var t = b.getAttribute("data-tool"), dr = $("drawer"); dr.hidden = false;
-    if (t === "sw") {
-      dr.innerHTML = '<div>⏱️ Stopwatch: <b id="swVal">00:00</b></div><div class="dl-row"><button class="pill" id="swStart">Start/Pause</button><button class="pill" id="swReset">Reset</button></div>';
-      $("swStart").onclick = function () {
-        if (swInt) { clearInterval(swInt); swInt = null; return; }
-        swInt = setInterval(function () { swSec++; $("swVal").textContent = String(Math.floor(swSec / 60)).padStart(2, "0") + ":" + String(swSec % 60).padStart(2, "0"); }, 1000);
-      };
-      $("swReset").onclick = function () { clearInterval(swInt); swInt = null; swSec = 0; $("swVal").textContent = "00:00"; };
-    } else if (t === "fx") {
-      dr.innerHTML = '<div class="cmd-row"><input class="cmd-in" id="fxAmt" type="number" value="100" /><select class="icon-btn" id="fxCur"><option>USD</option><option>EUR</option><option>GBP</option><option>AED</option></select><button class="send-btn" id="fxGo">→ INR</button></div><div id="fxOut"></div>';
-      $("fxGo").onclick = function () {
-        fetch("https://open.er-api.com/v6/latest/" + $("fxCur").value).then(function (r) { return r.json(); }).then(function (d) {
-          $("fxOut").textContent = $("fxAmt").value + " " + $("fxCur").value + " = ₹" + ((+$("fxAmt").value || 0) * d.rates.INR).toFixed(2);
-        }).catch(function () { $("fxOut").textContent = "FX rate unavailable offline."; });
-      };
-    } else if (t === "qr") {
+    var t = b.getAttribute("data-tool"), dr = $("drawer");
+    if (t === "qr") {
+      dr.hidden = false;
       dr.innerHTML = '<div class="cmd-row"><input class="cmd-in" id="qrTxt" placeholder="URL or text for QR..." /><button class="send-btn" id="qrGo">GEN</button></div><div id="qrOut"></div>';
       $("qrGo").onclick = function () {
         var u = "https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=" + encodeURIComponent($("qrTxt").value || "https://jarvi---s.pages.dev");
@@ -288,6 +413,7 @@ document.querySelectorAll("[data-tool]").forEach(function (b) {
 });
 
 function startRec() {
+  stopSpeech();
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR || listening) return;
   rec = new SR(); rec.lang = lang; rec.interimResults = false;
@@ -300,7 +426,17 @@ function startRec() {
   rec.onend = function () { listening = false; if ($("state").textContent === "LISTENING") setState("STANDBY"); };
   rec.start();
 }
-$("orb").onclick = startRec;
+
+$("orb").onclick = function () {
+  stopSpeech();
+  if (listening && rec) {
+    try { rec.stop(); } catch (e) {}
+    listening = false;
+    setState("STANDBY");
+    return;
+  }
+  startRec();
+};
 
 window.addEventListener("beforeinstallprompt", function (e) {
   e.preventDefault(); defPrompt = e; $("instBtn").hidden = false;

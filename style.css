@@ -7,7 +7,9 @@
   --text: #f1f5f9;
   --muted: #94a3b8;
 }
-* { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+button, label, .orb { outline: none; user-select: none; -webkit-user-select: none; }
 body { background: radial-gradient(circle at top, #171236, var(--bg) 65%); color: var(--text); min-height: 100vh; padding: 12px; }
 .hud { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 11px; }
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 13px; box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
@@ -22,7 +24,8 @@ body { background: radial-gradient(circle at top, #171236, var(--bg) 65%); color
 .val { font-size: 1.02rem; font-weight: 700; margin-top: 4px; }
 .val.accent { color: var(--cyan); }
 .orb-wrap { display: flex; justify-content: center; padding: 8px 0; }
-.orb { width: 132px; height: 132px; border-radius: 50%; border: 2px solid #a855f7; background: radial-gradient(circle, #2e1065, #090d1f 75%); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 0 28px rgba(168,85,247,0.45), inset 0 0 18px rgba(56,189,248,0.25); cursor: pointer; transition: transform 0.2s; }
+.orb { width: 132px; height: 132px; border-radius: 50%; border: 2px solid #a855f7; background: radial-gradient(circle, #2e1065, #090d1f 75%); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 0 28px rgba(168,85,247,0.45), inset 0 0 18px rgba(56,189,248,0.25); cursor: pointer; transition: transform 0.15s; }
+.orb:active { transform: scale(0.96); }
 .orb.listening { border-color: #22c55e; box-shadow: 0 0 36px rgba(34,197,94,0.75); transform: scale(1.04); }
 .orb.speaking { border-color: var(--cyan); box-shadow: 0 0 36px rgba(56,189,248,0.75); }
 .orb-j { font-size: 2.3rem; font-weight: 800; }
