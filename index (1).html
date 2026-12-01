@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#050b14" />
+  <title>J.A.R.V.I.S. · Mark V HUD</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="hud">
+    <header class="card">
+      <div class="top-flex">
+        <div>
+          <div class="title">J.A.R.V.I.S.</div>
+          <div class="sub">MARK V · NEURAL HUD</div>
+        </div>
+        <button class="pill install-pill" id="install-btn" onclick="installPWA()">📲 INSTALL</button>
+      </div>
+      <div class="pill-row">
+        <button class="pill on" data-lang="en-IN" onclick="setLang('en-IN')">EN</button>
+        <button class="pill" data-lang="hi-IN" onclick="setLang('hi-IN')">HI</button>
+        <button class="pill" data-lang="mr-IN" onclick="setLang('mr-IN')">MR</button>
+        <button class="pill on" id="sfx-btn" onclick="toggleSFX()">SFX</button>
+        <button class="pill" id="hf-btn" onclick="toggleHF()">HF</button>
+        <button class="pill" id="wake-btn" onclick="toggleWake()">WAKE</button>
+        <button class="pill on" id="vox-btn" onclick="cycleVoice()">UK</button>
+      </div>
+    </header>
+
+    <section class="stats">
+      <div class="card stat"><span>TIME</span><strong id="clock">00:00:00</strong></div>
+      <div class="card stat"><span>POWER</span><strong id="power">--%</strong></div>
+      <div class="card stat"><span>STATE</span><strong id="state">IDLE</strong></div>
+    </section>
+
+    <div id="tbox" class="timer-pill"></div>
+
+    <section class="orb-zone">
+      <div id="orb-wrap" class="orb-wrap" onclick="startListen()">
+        <div class="ring r1"></div>
+        <div class="ring r2"></div>
+        <div class="orb-core">
+          <span class="j-letter">J</span>
+          <small id="orb-label">TAP ORB</small>
+        </div>
+      </div>
+    </section>
+
+    <section id="status-bar" class="card banner">SYSTEM ONLINE · TAP ORB OR TYPE BELOW</section>
+
+    <section class="card controls">
+      <div id="img-preview" class="img-preview"></div>
+      <div class="input-row">
+        <input id="cam-in" type="file" accept="image/*,video/*" capture="environment" hidden onchange="handleMedia(this)" />
+        <input id="gal-in" type="file" accept="image/*,video/*" hidden onchange="handleMedia(this)" />
+        <input id="file-in" type="file" accept=".pdf,.txt,.csv,.json,.md,.doc,.docx,.xlsx,.pptx,.js,.py,.html,.css,.xml,.log" hidden onchange="handleFile(this)" />
+        <button class="btn-icon" onclick="triggerCam()" title="Camera">📷</button>
+        <button class="btn-icon" onclick="triggerGal()" title="Gallery">🖼️</button>
+        <button class="btn-icon" onclick="triggerFile()" title="Attach File">📎</button>
+        <input id="cmd" type="text" placeholder="Enter command..." autocomplete="off" />
+        <button class="btn-send" onclick="sendCmd()">SEND</button>
+        <button class="btn-clear" onclick="clearLog()" title="Clear Log">↺</button>
+      </div>
+      <div class="chips">
+        <button class="chip" onclick="respond('briefing')">🌅 Briefing</button>
+        <button class="chip" onclick="respond('weather')">🌤 Weather</button>
+        <button class="chip" onclick="respond('btc')">₿ BTC</button>
+        <button class="chip" onclick="respond('show notes')">📝 Notes</button>
+        <button class="chip" onclick="toggleStopwatchBtn()">⏱ Stopw</button>
+        <button class="chip" onclick="respond('convert 1 usd to inr')">💱 FX</button>
+        <button class="chip" onclick="promptQR()">📱 QR</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="sec-head"><span>PERMANENT NOTES · CLOUD SYNC</span><span id="notes-count">0 SAVED</span></div>
+      <div id="notes-list" class="notes-body"><div class="empty">No notes. Say "add a note..."</div></div>
+    </section>
+
+    <section class="card">
+      <div class="sec-head"><span>MISSION LOG</span><span id="lang-tag">EN-IN</span></div>
+      <div id="log" class="log-body"><div class="empty">Awaiting command, sir.</div></div>
+    </section>
+
+    <footer>STARK PERSONAL SYSTEM · V7.5</footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
