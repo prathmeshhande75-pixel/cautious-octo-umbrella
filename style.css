@@ -49,3 +49,17 @@ body { background: radial-gradient(circle at top, #171236, var(--bg) 65%); color
 .dl-btn { background: linear-gradient(135deg, #0284c7, #6d28d9); color: #fff; text-decoration: none; border: none; border-radius: 8px; padding: 6px 11px; font-size: 0.76rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 .file-box { margin-top: 8px; padding: 9px; border-radius: 10px; background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.35); }
 .foot { text-align: center; padding: 6px 0 14px; }
+/* Compact Floating Bubble Mode (?mini=1) */
+body.mini-hud { padding: 6px; }
+body.mini-hud .hud { gap: 6px; max-width: 100%; }
+body.mini-hud header,
+body.mini-hud .grid-3,
+body.mini-hud .hud > section.card:nth-of-type(4),
+body.mini-hud .hud > section.card:nth-of-type(5),
+body.mini-hud .foot { display: none !important; }
+body.mini-hud .orb-wrap { padding: 2px 0; }
+body.mini-hud .orb { width: 88px; height: 88px; }
+body.mini-hud .orb-j { font-size: 1.65rem; }
+body.mini-hud .orb-sub { font-size: 0.48rem; }
+body.mini-hud .banner { padding: 8px 10px; font-size: 0.8rem; }
+

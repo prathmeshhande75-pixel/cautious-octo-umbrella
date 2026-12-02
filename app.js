@@ -1,5 +1,7 @@
 var API_URL = "https://yellow-sky-4436.prathmeshhande75.workers.dev";
 var $ = function (id) { return document.getElementById(id); };
+if (location.search.indexOf("mini=1") > -1) document.body.classList.add("mini-hud");
+
 
 // 1. LIVE CLOCK & BATTERY
 (function () {
@@ -379,6 +381,10 @@ $("songIn").onchange = function (e) {
   var r = playlist.length + " songs loaded into memory, sir. Say 'play' or name any track.";
   addLog("JARVIS", r); speak(r);
 };
+function ytCtrl(fn) {
+  var f = $("ytFrame");
+  if (f && f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ event: "command", func: fn, args: [] }), "*");
+}
 
 function handleMusicCmd(raw) {
   var low = raw.toLowerCase().trim();
@@ -467,14 +473,14 @@ function handleMusicCmd(raw) {
     addLog("JARVIS", ask); speak(ask);
     return true;
   }
-      // If song isn't on your phone, resolve a real YouTube video ID via Worker and play in HUD
+    // Check if user specifically asked for video format ("in video format", "video")
+  var isVideo = /\b(in\s+video(\s+format)?|video\s+format|video)\b/i.test(query);
+  query = query.replace(/\b(in\s+video(\s+format)?|video\s+format|video)\b/gi, "").trim();
+
+  // If song isn't on your phone, resolve YouTube video ID and play in Audio or Video mode
   var dr = $("drawer");
   dr.hidden = false;
-  dr.innerHTML = '<div style="color:#38bdf8;font-weight:700">🔎 SEARCHING STREAM: ' + query.toUpperCase() + '...</div>';
-    // If song isn't on your phone, resolve a real YouTube video ID quickly and play in HUD
-  var dr = $("drawer");
-  dr.hidden = false;
-  dr.innerHTML = '<div style="color:#38bdf8;font-weight:700">🔎 LOADING STREAM: ' + query.toUpperCase() + '...</div>';
+  dr.innerHTML = '<div style="color:#38bdf8;font-weight:700">🔎 LOADING ' + (isVideo ? 'VIDEO' : 'AUDIO') + ': ' + query.toUpperCase() + '...</div>';
   var ctrl = new AbortController();
   var timer = setTimeout(function () { ctrl.abort(); }, 5000);
 
@@ -486,21 +492,33 @@ function handleMusicCmd(raw) {
   }).then(function (r) { return r.json(); }).then(function (d) {
     clearTimeout(timer);
     if (!d.videoId) throw new Error("No videoId");
-    dr.innerHTML =
-      '<div class="top-flex" style="margin-bottom:6px"><span style="color:#38bdf8;font-weight:700">▶️ ONLINE STREAM: ' + query.toUpperCase() + '</span>' +
-      '<button class="mini-x" onclick="$(\'drawer\').hidden=true;$(\'drawer\').innerHTML=\'\'">✕</button></div>' +
-      '<iframe id="ytFrame" width="100%" height="180" style="border:0;border-radius:10px" allow="autoplay; encrypted-media" ' +
-      'src="https://www.youtube.com/embed/' + d.videoId + '?autoplay=1&enablejsapi=1"></iframe>';
+
+        if (isVideo) {
+      dr.innerHTML =
+        '<div class="top-flex" style="margin-bottom:6px"><span style="color:#38bdf8;font-weight:700">🎬 VIDEO STREAM: ' + query.toUpperCase() + '</span>' +
+        '<button class="mini-x" onclick="$(\'drawer\').hidden=true;$(\'drawer\').innerHTML=\'\'">✕</button></div>' +
+        '<iframe id="ytFrame" width="100%" height="180" style="border:0;border-radius:10px" allow="autoplay; encrypted-media" ' +
+        'src="https://www.youtube.com/embed/' + d.videoId + '?autoplay=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin) + '"></iframe>';
+    } else {
+      dr.innerHTML =
+        '<div class="top-flex"><span style="color:#38bdf8;font-weight:700">🎧 AUDIO STREAM: ' + query.toUpperCase() + '</span>' +
+        '<div class="dl-row" style="margin:0">' +
+        '<button class="mini-x" onclick="ytCtrl(\'pauseVideo\')">⏸</button>' +
+        '<button class="mini-x" onclick="ytCtrl(\'playVideo\')">▶</button>' +
+        '<button class="mini-x" onclick="$(\'drawer\').hidden=true;$(\'drawer\').innerHTML=\'\'">✕</button></div></div>' +
+        '<iframe id="ytFrame" width="210" height="210" style="position:fixed;bottom:0;right:0;opacity:0.01;pointer-events:none;border:0" allow="autoplay; encrypted-media" ' +
+        'src="https://www.youtube.com/embed/' + d.videoId + '?autoplay=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin) + '"></iframe>';
+    }
+    
   }).catch(function () {
     clearTimeout(timer);
     dr.innerHTML = '<div class="top-flex"><span style="color:#f87171">Stream blocked or timed out.</span>' +
       '<a class="mini-x" style="text-decoration:none" target="_blank" href="https://music.youtube.com/search?q=' + encodeURIComponent(query) + '">Open YT Music ↗</a></div>';
   });
-  var msg = "Loading " + query + ", sir.";
+  var msg = "Playing " + query + (isVideo ? " in video format, sir." : ", sir.");
   addLog("JARVIS", msg); speak(msg);
   return true;
 }
-
 
 
 // 6. INTENT DETECTION & COMMAND ROUTER
@@ -603,7 +621,8 @@ document.querySelectorAll("[data-tool]").forEach(function (b) {
 function startRec() {
   stopSpeech();
   if (!aud.paused) { aud.pause(); renderPlayerBar(); }
-  if ($("ytFrame")) $("ytFrame").contentWindow.postMessage('{"event":"command","func":"pauseVideo","args":""}', "*");
+    ytCtrl("pauseVideo");
+
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR || listening) return;
   rec = new SR(); rec.lang = lang; rec.interimResults = false;
