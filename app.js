@@ -417,7 +417,7 @@ $("songIn").onchange = function (e) {
 };
 function ytCtrl(fn) {
   var f = $("ytFrame");
-  if (f && f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ event: "command", func: fn, args: [] }), "*");
+   if (f && f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ event: "command", func: fn, args: [] }), "*");
 }
 
 function handleMusicCmd(raw) {
@@ -518,42 +518,106 @@ function handleMusicCmd(raw) {
   var ctrl = new AbortController();
   var timer = setTimeout(function () { ctrl.abort(); }, 5000);
 
-  fetch(API_URL, {
-    method: "POST",
-    signal: ctrl.signal,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode: "ytsearch", prompt: query })
-  }).then(function (r) { return r.json(); }).then(function (d) {
-    clearTimeout(timer);
-    if (!d.videoId) throw new Error("No videoId");
+    var mirrors = [
+    function () {
+      return fetch(API_URL, {
+        method: "POST",
+        signal: ctrl.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "ytsearch", prompt: query })
+      }).then(function (r) { return r.json(); }).then(function (d) { return d && d.videoId; });
+    },
+    function () {
+      return fetch("https://inv.nadeko.net/api/v1/search?q=" + encodeURIComponent(query) + "&type=video")
+        .then(function (r) { return r.json(); })
+        .then(function (arr) { return Array.isArray(arr) && arr[0] && arr[0].videoId; });
+    },
+    function () {
+      return fetch("https://invidious.nerdvpn.de/api/v1/search?q=" + encodeURIComponent(query) + "&type=video")
+        .then(function (r) { return r.json(); })
+        .then(function (arr) { return Array.isArray(arr) && arr[0] && arr[0].videoId; });
+    },
+    function () {
+      return fetch("https://api.piped.private.coffee/search?q=" + encodeURIComponent(query) + "&filter=music_songs")
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          var item = d && d.items && d.items[0];
+          return item && item.url ? item.url.split("v=")[1] : "";
+        });
+    }
+  ];
 
+  (async function () {
+    var videoId = "";
+    for (var i = 0; i < mirrors.length; i++) {
+      try {
+        var id = await mirrors[i]();
+        if (id && /^[a-zA-Z0-9_-]{11}$/.test(id)) { videoId = id; break; }
+      } catch (e) {}
+    }
+    clearTimeout(timer);
+    if (!videoId) {
+      dr.innerHTML = '<div class="top-flex"><span style="color:#f87171">All search mirrors blocked on this network.</span>' +
+        '<a class="mini-x" style="text-decoration:none" target="_blank" href="https://music.youtube.com/search?q=' + encodeURIComponent(query) + '">Open YT Music ↗</a></div>';
+      return;
+    }
         if (isVideo) {
       dr.innerHTML =
         '<div class="top-flex" style="margin-bottom:6px"><span style="color:#38bdf8;font-weight:700">🎬 VIDEO STREAM: ' + query.toUpperCase() + '</span>' +
         '<button class="mini-x" onclick="$(\'drawer\').hidden=true;$(\'drawer\').innerHTML=\'\'">✕</button></div>' +
         '<iframe id="ytFrame" width="100%" height="180" style="border:0;border-radius:10px" allow="autoplay; encrypted-media" ' +
-        'src="https://www.youtube.com/embed/' + d.videoId + '?autoplay=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin) + '"></iframe>';
-    } else {
-      dr.innerHTML =
-        '<div class="top-flex"><span style="color:#38bdf8;font-weight:700">🎧 AUDIO STREAM: ' + query.toUpperCase() + '</span>' +
-        '<div class="dl-row" style="margin:0">' +
-        '<button class="mini-x" onclick="ytCtrl(\'pauseVideo\')">⏸</button>' +
-        '<button class="mini-x" onclick="ytCtrl(\'playVideo\')">▶</button>' +
-        '<button class="mini-x" onclick="$(\'drawer\').hidden=true;$(\'drawer\').innerHTML=\'\'">✕</button></div></div>' +
-        '<iframe id="ytFrame" width="210" height="210" style="position:fixed;bottom:0;right:0;opacity:0.01;pointer-events:none;border:0" allow="autoplay; encrypted-media" ' +
-        'src="https://www.youtube.com/embed/' + d.videoId + '?autoplay=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin) + '"></iframe>';
+        'src="https://www.youtube.com/embed/' + videoId + '?autoplay=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin) + '"></iframe>';
+      return;
     }
-    
-  }).catch(function () {
-    clearTimeout(timer);
-    dr.innerHTML = '<div class="top-flex"><span style="color:#f87171">Stream blocked or timed out.</span>' +
-      '<a class="mini-x" style="text-decoration:none" target="_blank" href="https://music.youtube.com/search?q=' + encodeURIComponent(query) + '">Open YT Music ↗</a></div>';
-  });
+
+    var streamMirrors = [
+      function () {
+        return fetch("https://api.piped.private.coffee/streams/" + videoId)
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            var s = d && d.audioStreams && d.audioStreams.find(function (x) { return x.url; });
+            return s ? s.url : "";
+          });
+      },
+      function () {
+        return fetch("https://inv.nadeko.net/api/v1/videos/" + videoId)
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            var f = d && d.adaptiveFormats && d.adaptiveFormats.find(function (x) { return x.type && x.type.indexOf("audio/") === 0 && x.url; });
+            return f ? f.url : "";
+          });
+      }
+    ];
+
+    var audioUrl = "";
+    for (var j = 0; j < streamMirrors.length; j++) {
+      try {
+        var u = await streamMirrors[j]();
+        if (u) { audioUrl = u; break; }
+      } catch (e) {}
+    }
+
+    if (audioUrl) {
+      var title = query.toUpperCase();
+      playlist = [{ title: title, raw: query.toLowerCase(), url: audioUrl }];
+      playTrack(0, false);
+      return;
+    }
+
+    dr.innerHTML =
+      '<div class="top-flex"><span style="color:#38bdf8;font-weight:700">🎧 AUDIO STREAM: ' + query.toUpperCase() + '</span>' +
+      '<div class="dl-row" style="margin:0">' +
+      '<button class="mini-x" onclick="ytCtrl(\'pauseVideo\')">⏸</button>' +
+      '<button class="mini-x" onclick="ytCtrl(\'playVideo\')">▶</button>' +
+      '<button class="mini-x" onclick="$(\'drawer\').hidden=true;$(\'drawer\').innerHTML=\'\'">✕</button></div></div>' +
+      '<iframe id="ytFrame" width="210" height="210" style="position:fixed;bottom:0;right:0;opacity:0.01;pointer-events:none;border:0" allow="autoplay; encrypted-media" ' +
+      'src="https://www.youtube.com/embed/' + videoId + '?autoplay=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin) + '"></iframe>';
+  })();
+
   var msg = "Playing " + query + (isVideo ? " in video format, sir." : ", sir.");
   addLog("JARVIS", msg); speak(msg);
   return true;
 }
-
 
 // 6. INTENT DETECTION & COMMAND ROUTER
 function detectIntent(raw) {
@@ -570,7 +634,7 @@ function detectIntent(raw) {
   if (/^(\/file|make (a )?(txt|text file|html|json)|create (a )?(txt|text file|html|json|file)|save as (txt|html|json))/i.test(low)) {
     var ext = /html/i.test(low) ? "html" : /json/i.test(low) ? "json" : "txt";
     return { mode: "docgen", fileExt: ext, prompt: raw };
-  }
+    }
   return null;
 }
 
@@ -708,4 +772,3 @@ window.addEventListener("beforeinstallprompt", function (e) {
 if (location.search.indexOf("listen=1") > -1) {
   setTimeout(function () { startRec(); }, 450);
 }
-
