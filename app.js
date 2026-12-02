@@ -318,6 +318,36 @@ function handleFxCmd(raw) {
     });
   return true;
 }
+// 5C. ANDROID TV COMMAND ROUTER (MACRODROID -> TERMUX ADB)
+var TV_BRIDGE = "https://trigger.macrodroid.com/9a558a81-6d2a-4383-86ca-4baafb23d1ba/tv";
+
+function sendTv(shellCmd, spoken) {
+  fetch(TV_BRIDGE + "?cmd=" + encodeURIComponent(shellCmd), { mode: "no-cors" }).catch(function () {});
+  addLog("JARVIS", spoken);
+  speak(spoken);
+  return true;
+}
+
+function handleTvCmd(raw) {
+  var low = raw.toLowerCase().trim();
+  if (!/\b(tv|television|hdmi)\b/i.test(low)) return false;
+
+  if (/\b(turn off|power off|sleep|shut down)\b/i.test(low)) return sendTv("input keyevent 26", "Powering down the TV, sir.");
+  if (/\b(turn on|power on|wake)\b/i.test(low)) return sendTv("input keyevent 26", "Waking up the TV, sir.");
+  if (/\b(volume up|louder|increase)\b/i.test(low)) return sendTv("input keyevent 24", "Increasing TV volume, sir.");
+  if (/\b(volume down|quieter|lower|decrease)\b/i.test(low)) return sendTv("input keyevent 25", "Lowering TV volume, sir.");
+  if (/\b(unmute|mute)\b/i.test(low)) return sendTv("input keyevent 164", "Toggling TV mute, sir.");
+  if (/\b(pause|resume|play)\b/i.test(low)) return sendTv("input keyevent 85", "Toggling TV playback, sir.");
+  if (/\b(home|main screen)\b/i.test(low)) return sendTv("input keyevent 3", "Going to TV home screen, sir.");
+  if (/\b(back|return)\b/i.test(low)) return sendTv("input keyevent 4", "Going back on TV, sir.");
+  if (/\byoutube\b/i.test(low)) return sendTv("monkey -p com.google.android.youtube.tv 1", "Launching YouTube on your TV, sir.");
+  if (/\bnetflix\b/i.test(low)) return sendTv("monkey -p com.netflix.ninja 1", "Launching Netflix on your TV, sir.");
+  if (/\bhdmi\s*1\b/i.test(low)) return sendTv("input keyevent 243", "Switching TV to HDMI 1, sir.");
+  if (/\bhdmi\s*2\b/i.test(low)) return sendTv("input keyevent 244", "Switching TV to HDMI 2, sir.");
+  if (/\bhdmi\s*3\b/i.test(low)) return sendTv("input keyevent 245", "Switching TV to HDMI 3, sir.");
+  return false;
+}
+
 // 5B. VOICE MUSIC PLAYER WITH MULTI-MATCH DISAMBIGUATION
 var aud = new Audio(), playlist = [], curSongIdx = -1, lastMatches = [], pendingChoices = [];
 aud.onended = function () { if (playlist.length) playTrack((curSongIdx + 1) % playlist.length, false); };
@@ -555,6 +585,7 @@ async function runCmd(text) {
 
   if (!att && handleStopwatchCmd(low)) return;
   if (!att && handleFxCmd(q)) return;
+    if (!att && handleTvCmd(q)) return;
     if (!att && handleMusicCmd(q)) return;
 
 
@@ -621,20 +652,39 @@ document.querySelectorAll("[data-tool]").forEach(function (b) {
 function startRec() {
   stopSpeech();
   if (!aud.paused) { aud.pause(); renderPlayerBar(); }
-    ytCtrl("pauseVideo");
+  ytCtrl("pauseVideo");
 
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR || listening) return;
-  rec = new SR(); rec.lang = lang; rec.interimResults = false;
-  rec.onstart = function () { listening = true; setState("LISTENING"); beep(520, 70); };
-  rec.onresult = function (e) {
-    var said = e.results[0][0].transcript;
-    if (wakeMode && !hf && said.toLowerCase().indexOf("jarvis") === -1) return;
-    runCmd(said.replace(/^jarvis[, ]*/i, ""));
-  };
-  rec.onend = function () { listening = false; if ($("state").textContent === "LISTENING") setState("STANDBY"); };
-  rec.start();
+  if (!SR) {
+    $("banner").textContent = "Voice recognition not supported in this viewer, sir. Open in Chrome.";
+    return;
+  }
+  if (listening) return;
+
+  try {
+    rec = new SR();
+    rec.lang = lang;
+    rec.interimResults = false;
+    rec.onstart = function () { listening = true; setState("LISTENING"); beep(520, 70); };
+    rec.onerror = function (e) {
+      listening = false;
+      setState("STANDBY");
+      $("banner").textContent = "Mic error (" + e.error + "), sir. Check Chrome mic permission.";
+    };
+    rec.onresult = function (e) {
+      var said = e.results[0][0].transcript;
+      if (wakeMode && !hf && said.toLowerCase().indexOf("jarvis") === -1) return;
+      runCmd(said.replace(/^jarvis[, ]*/i, ""));
+    };
+    rec.onend = function () { listening = false; if ($("state").textContent === "LISTENING") setState("STANDBY"); };
+    rec.start();
+  } catch (err) {
+    listening = false;
+    setState("STANDBY");
+    $("banner").textContent = "Mic blocked: " + err.message;
+  }
 }
+
 
 $("orb").onclick = function () {
   stopSpeech();
