@@ -1,6 +1,10 @@
 var API_URL = "https://yellow-sky-4436.prathmeshhande75.workers.dev";
 var $ = function (id) { return document.getElementById(id); };
 if (location.search.indexOf("mini=1") > -1) document.body.classList.add("mini-hud");
+if (document.body.classList.contains("mini-hud")) {
+  $("banner").title = "Tap to open full HUD";
+  $("banner").onclick = function () { window.open("https://jarvi---s.pages.dev", "_blank"); };
+}
 
 
 // 1. LIVE CLOCK & BATTERY
@@ -701,3 +705,7 @@ window.addEventListener("beforeinstallprompt", function (e) {
   e.preventDefault(); defPrompt = e; $("instBtn").hidden = false;
   $("instBtn").onclick = function () { if (defPrompt) defPrompt.prompt(); };
 });
+if (location.search.indexOf("listen=1") > -1) {
+  setTimeout(function () { startRec(); }, 450);
+}
+
