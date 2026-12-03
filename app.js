@@ -417,8 +417,29 @@ $("songIn").onchange = function (e) {
 };
 function ytCtrl(fn) {
   var f = $("ytFrame");
-   if (f && f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ event: "command", func: fn, args: [] }), "*");
+  if (f && f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ event: "command", func: fn, args: [] }), "*");
 }
+var keepAliveAud = new Audio("data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA");
+keepAliveAud.loop = true;
+
+function claimMediaSession(title) {
+  keepAliveAud.play().catch(function () {});
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: title || "J.A.R.V.I.S. Audio Stream",
+      artist: "Mark V Neural Studio"
+    });
+    navigator.mediaSession.setActionHandler("play", function () {
+      keepAliveAud.play();
+      ytCtrl("playVideo");
+    });
+    navigator.mediaSession.setActionHandler("pause", function () {
+      keepAliveAud.pause();
+      ytCtrl("pauseVideo");
+    });
+  }
+}
+
 
 function handleMusicCmd(raw) {
   var low = raw.toLowerCase().trim();
@@ -603,13 +624,14 @@ function handleMusicCmd(raw) {
       playTrack(0, false);
       return;
     }
-
+    
+    claimMediaSession(query.toUpperCase());
     dr.innerHTML =
       '<div class="top-flex"><span style="color:#38bdf8;font-weight:700">🎧 AUDIO STREAM: ' + query.toUpperCase() + '</span>' +
       '<div class="dl-row" style="margin:0">' +
       '<button class="mini-x" onclick="ytCtrl(\'pauseVideo\')">⏸</button>' +
       '<button class="mini-x" onclick="ytCtrl(\'playVideo\')">▶</button>' +
-      '<button class="mini-x" onclick="$(\'drawer\').hidden=true;$(\'drawer\').innerHTML=\'\'">✕</button></div></div>' +
+      '<button class="mini-x" onclick="keepAliveAud.pause();$(\'drawer\').hidden=true;$(\'drawer\').innerHTML=\'\'">✕</button></div></div>' +
       '<iframe id="ytFrame" width="210" height="210" style="position:fixed;bottom:0;right:0;opacity:0.01;pointer-events:none;border:0" allow="autoplay; encrypted-media" ' +
       'src="https://www.youtube.com/embed/' + videoId + '?autoplay=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin) + '"></iframe>';
   })();
@@ -634,7 +656,7 @@ function detectIntent(raw) {
   if (/^(\/file|make (a )?(txt|text file|html|json)|create (a )?(txt|text file|html|json|file)|save as (txt|html|json))/i.test(low)) {
     var ext = /html/i.test(low) ? "html" : /json/i.test(low) ? "json" : "txt";
     return { mode: "docgen", fileExt: ext, prompt: raw };
-    }
+  }
   return null;
 }
 
@@ -772,3 +794,4 @@ window.addEventListener("beforeinstallprompt", function (e) {
 if (location.search.indexOf("listen=1") > -1) {
   setTimeout(function () { startRec(); }, 450);
 }
+
